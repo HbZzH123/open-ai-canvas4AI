@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,15 @@ import (
 	"yingce/backend/internal/model"
 	taskmod "yingce/backend/internal/task"
 )
+
+// taskRequestContext 取出提交上下文；没有显式 ctx 的内部调用退化为背景上下文，
+// 行为与改造前一致（不设截止时间），调用方可以逐条迁移。
+func taskRequestContext(req CreateTaskRequest) context.Context {
+	if req.Ctx != nil {
+		return req.Ctx
+	}
+	return context.Background()
+}
 
 // Internal admission constraints are not JSON fields. Callers cannot select a
 // task ID or bypass the quoted-charge ceiling through the public tasks API.
@@ -32,7 +42,10 @@ type taskAdmission struct {
 // 这是常规模型生成任务的写入口：客户端只提交创作意图，模型、渠道、协议和计价信息必须由服务端目录重新解析，
 // 以保证"可展示的模型"与"实际执行及扣费的模型"来自同一份有效配置。
 func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task, error) {
-	if handled, task, err := s.tryIdempotentTaskCreation(userID, req); handled {
+	// 请求上下文从这里向下贯通：模型准入、计价、配额与最终写库都受同一截止时间约束。
+	ctx := taskRequestContext(req)
+	req.Ctx = ctx
+	if handled, task, err := s.tryIdempotentTaskCreation(ctx, userID, req); handled {
 		return task, err
 	}
 	if req.admission == nil && (strings.HasPrefix(req.Operation, "cloud_agent") || req.Input["cloudAgent"] != nil) {
@@ -106,7 +119,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	return s.persistAdmittedTask(userID, req, &task, normalizedInput, billingOrder, policy)
+	return s.persistAdmittedTask(ctx, userID, req, &task, normalizedInput, billingOrder, policy)
 }
 
 // creationHost 把 Service 的创建前置能力接到 task 的窄端口；adapter 捕获本次
@@ -398,7 +411,7 @@ func (h textReplayHost) CreateWithinQuota(value *model.Task) error {
 	if err != nil {
 		return err
 	}
-	return h.service.createTaskWithinStorageQuota(value, nil, policy, nil)
+	return h.service.createTaskWithinStorageQuota(taskRequestContext(h.req), value, nil, policy, nil)
 }
 
 func (h textReplayHost) Log(userID, taskID, level, message, payload string) error {

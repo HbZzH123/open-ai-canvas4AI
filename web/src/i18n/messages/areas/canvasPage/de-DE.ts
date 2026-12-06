@@ -472,6 +472,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         listUnavailable: "Die Aufgabenliste ist nicht verfügbar; der Status von Knoten ohne zugeordnete Aufgabe ist unbestätigt. Zugeordnete Aufgaben werden weiter wiederhergestellt.",
         someNotFound: "Einige Knoten wurden in den letzten Aufgaben nicht gefunden, ihr Status bleibt erhalten. Prüfen Sie die Ergebnisse im Aufgabencenter und senden Sie nicht erneut.",
         recordNotFound: "Kein passender Eintrag in den letzten Aufgaben, Status unbestätigt. Prüfen Sie das Aufgabencenter und senden Sie nicht erneut.",
+        submissionLost: "Diese Übermittlung hat keinen Eintrag im Aufgabencenter hinterlassen, die Aufgabe wurde vermutlich nie angelegt. Prüfen Sie vor dem erneuten Generieren, ob im Aufgabencenter eine Aufgabe mit demselben Prompt existiert.",
         recoveryUnavailable: "Die Aufgabenwiederherstellung ist nicht verfügbar. Prüfen Sie das Aufgabencenter.",
         resultUnavailable: "Das Ergebnis ist gerade nicht abrufbar. Bitte später erneut versuchen",
         recoveryUnavailableCanvas: "Die Aufgabenwiederherstellung ist nicht verfügbar, der Zustand der Arbeitsfläche bleibt erhalten. Prüfen Sie das Netzwerk und laden Sie neu oder prüfen Sie das Aufgabencenter.",

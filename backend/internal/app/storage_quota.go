@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -34,11 +35,16 @@ func validateStructuredReplacementQuotaWithPolicy(usage repository.UserStorageUs
 	return taskmod.ValidateStructuredReplacementQuota(usage, kind, count, bytes, policy)
 }
 
-func (s *Service) createTaskWithinStorageQuota(task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting, hook repository.TaskCreateHook, submission ...*model.PlatformSubmission) error {
+func (s *Service) createTaskWithinStorageQuota(ctx context.Context, task *model.Task, billingOrder *model.BillingOrder, policy RuntimePolicySetting, hook repository.TaskCreateHook, submission ...*model.PlatformSubmission) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.storageMu.Lock()
 	err := func() error {
 		defer s.storageMu.Unlock()
-		return createTaskWithStorageQuotaRepository(s.repo, task, billingOrder, policy, hook, submission...)
+		// 配额统计与任务/冻结/提交记录的写入共用同一个带截止时间的会话：
+		// 数据库写锁等待或长事务在 ctx 到期时立即失败，不会把提交请求按在事务里。
+		return createTaskWithStorageQuotaRepository(s.repo.WithContext(ctx), task, billingOrder, policy, hook, submission...)
 	}()
 	if err == nil {
 		s.wakeTaskDispatcher()

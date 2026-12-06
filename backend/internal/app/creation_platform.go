@@ -93,7 +93,7 @@ func (p *creationPlatform) platformTaskRequest(userID string, req cp.GenerationR
 	}, nil
 }
 
-func (p *creationPlatform) Submit(_ context.Context, caller cp.Caller, req cp.GenerationRequest) (cp.SubmitReceipt, error) {
+func (p *creationPlatform) Submit(ctx context.Context, caller cp.Caller, req cp.GenerationRequest) (cp.SubmitReceipt, error) {
 	if err := requireCaller(caller); err != nil {
 		return cp.SubmitReceipt{}, err
 	}
@@ -114,13 +114,13 @@ func (p *creationPlatform) Submit(_ context.Context, caller cp.Caller, req cp.Ge
 	err = func() error {
 		var order *model.BillingOrder
 		var err error
-		if task, order, err = p.preparePlatformTask(caller.UserID, req); err != nil {
+		if task, order, err = p.preparePlatformTask(ctx, caller.UserID, req); err != nil {
 			return err
 		}
 		if err := p.applyCostAuthorization(caller.UserID, req, task, order); err != nil {
 			return err
 		}
-		return p.commitPlatformTask(task, order, platformSubmissionRecord(caller.UserID, application, req))
+		return p.commitPlatformTask(ctx, task, order, platformSubmissionRecord(caller.UserID, application, req))
 	}()
 	if err != nil {
 		replay, lookupErr := replayConcurrentWinner(lookup, err)
@@ -174,7 +174,7 @@ func (p *creationPlatform) snapshot(userID, taskID string) (cp.TaskSnapshot, err
 	return snapshot, nil
 }
 
-func (p *creationPlatform) Quote(_ context.Context, caller cp.Caller, req cp.GenerationRequest) (cp.Quote, error) {
+func (p *creationPlatform) Quote(ctx context.Context, caller cp.Caller, req cp.GenerationRequest) (cp.Quote, error) {
 	if err := requireCaller(caller); err != nil {
 		return cp.Quote{}, err
 	}
@@ -187,7 +187,7 @@ func (p *creationPlatform) Quote(_ context.Context, caller cp.Caller, req cp.Gen
 	if _, err := platformApplication(req.Business.Application); err != nil {
 		return cp.Quote{}, err
 	}
-	task, order, err := p.preparePlatformTask(caller.UserID, req)
+	task, order, err := p.preparePlatformTask(ctx, caller.UserID, req)
 	if err != nil {
 		return cp.Quote{}, err
 	}

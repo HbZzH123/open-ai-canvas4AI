@@ -6,7 +6,7 @@ import { App } from "antd";
 import { applyGenerationTaskResultToNodes, generationTaskCanReloadResource, generationTaskNodeId, generationTaskOutputsApplied, shouldRecoverCanvasImageOutputs } from "@/lib/canvas/canvas-generation-task-sync";
 import { commitCanvasGenerationResult } from "@/lib/canvas/canvas-generation-result";
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
-import { canvasTaskBindingStatus, markCanvasTaskRecoveryUnconfirmed } from "@/lib/canvas/canvas-task-state";
+import { canvasTaskBindingStatus, markCanvasSubmissionLost, markCanvasTaskRecoveryUnconfirmed } from "@/lib/canvas/canvas-task-state";
 import { applyCanvasGenerationTaskNodeEffect, CanvasGenerationDurableAckError, isCanvasGenerationDurableAckError } from "@/services/canvas-generation-consumer";
 import { consumeGenerationTaskNode, ensureCanvasNodeAsset, isGenerationOutputAssetDeletedError, retryCanvasAssetSyncAfterRateLimit, subscribeCanvasProjectAssetLinkFailures } from "@/services/project-asset-sync";
 import { listGenerationTasks, listTaskLogs, queryGenerationTask, subscribeGenerationTasks, type GenerationTask, type TaskLog } from "@/services/api/task-center";
@@ -41,6 +41,10 @@ type UseCanvasGenerationOptions = {
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
 const NODE_STATUS_ERROR = "error" as const;
+
+// 视频/音频的参考素材上传可能要好几分钟，超过这个时限还停在提交阶段就说明请求已经挂死，不是还在传。
+const SUBMISSION_STUCK_TIMEOUT_MS = 10 * 60 * 1000;
+const SUBMISSION_STUCK_SWEEP_INTERVAL_MS = 30 * 1000;
 
 export function subscribeCanvasGenerationRecoveryTasks(ids: readonly string[], listener: (task: GenerationTask) => void, subscribe: (ids: readonly string[], listener: (task: GenerationTask) => void) => () => void = subscribeGenerationTasks) {
     return subscribe(Array.from(new Set(ids)), listener);
@@ -615,6 +619,31 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
             void coordinator.abortAndDrain();
         };
     }, [message, projectId, projectLoaded, recoverInterruptedGenerationTasks]);
+
+    // 提交阶段（还没有 taskId）的节点没有任何后端记录可以接回，一旦提交请求挂在半路（代理断流、连接半开），
+    // 节点会永远停在“正在提交”，耗时一直涨且没有任何按钮可点。超过阈值就降级成可重新生成的失败态；
+    // 真正的提交若稍后返回，绑定任务会把节点接回生成中，不会被这次降级挡住。
+    useEffect(() => {
+        if (!projectLoaded) return;
+        const sweep = () => {
+            const now = Date.now();
+            setNodes((current) => {
+                let changed = false;
+                const next = current.map((node) => {
+                    if (node.metadata?.status !== NODE_STATUS_LOADING || node.metadata?.taskId) return node;
+                    const startedAt = Date.parse(node.metadata?.taskCreatedAt || "");
+                    if (!Number.isFinite(startedAt) || now - startedAt < SUBMISSION_STUCK_TIMEOUT_MS) return node;
+                    const marked = markCanvasSubmissionLost(node, translate("canvasPage.taskRecovery.submissionLost"));
+                    if (marked === node) return node;
+                    changed = true;
+                    return marked;
+                });
+                return changed ? next : current;
+            });
+        };
+        const timer = setInterval(sweep, SUBMISSION_STUCK_SWEEP_INTERVAL_MS);
+        return () => clearInterval(timer);
+    }, [projectLoaded, setNodes]);
 
     useEffect(
         () => () => {

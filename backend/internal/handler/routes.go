@@ -37,8 +37,15 @@ func handleCreateTaskRoute(svc *service.Service) gin.HandlerFunc {
 		if strings.TrimSpace(req.IdempotencyKey) == "" {
 			req.IdempotencyKey = strings.TrimSpace(c.GetHeader("Idempotency-Key"))
 		}
+		// 提交上下文一路贯通到 CreateTask 与数据库（repository.WithContext）：
+		// 到期后 gorm 立即取消正在等待的读写，handler 拿到错误返回 503，
+		// 而不是让前端无限停在“正在提交”。
+		ctx, cancel := taskSubmitContext(c.Request)
+		defer cancel()
+		req.Ctx = ctx
 		task, err := svc.SubmitTask(user.ID, req)
 		if err != nil {
+			err = taskSubmitError(err)
 			var appErr *service.AppError
 			var modelErr *service.ModelError
 			if _, isPlatform := cp.AsError(err); isPlatform || errors.As(err, &appErr) || errors.As(err, &modelErr) {

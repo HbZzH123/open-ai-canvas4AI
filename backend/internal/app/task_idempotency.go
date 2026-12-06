@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	cp "yingce/backend/internal/creationplatform"
@@ -40,10 +41,10 @@ func (s *Service) SubmitTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
-	return s.submitTaskThroughPlatform(userID, req, key)
+	return s.submitTaskThroughPlatform(taskRequestContext(req), userID, req, key)
 }
 
-func (s *Service) tryIdempotentTaskCreation(userID string, req CreateTaskRequest) (bool, *model.Task, error) {
+func (s *Service) tryIdempotentTaskCreation(ctx context.Context, userID string, req CreateTaskRequest) (bool, *model.Task, error) {
 	if req.creationPrepare != nil || req.admission != nil {
 		return false, nil, nil
 	}
@@ -54,11 +55,12 @@ func (s *Service) tryIdempotentTaskCreation(userID string, req CreateTaskRequest
 	if key == "" {
 		return false, nil, nil
 	}
-	task, err := s.submitTaskThroughPlatform(userID, req, key)
+	task, err := s.submitTaskThroughPlatform(ctx, userID, req, key)
 	return true, task, err
 }
 
-func (s *Service) submitTaskThroughPlatform(userID string, req CreateTaskRequest, key string) (*model.Task, error) {
+func (s *Service) submitTaskThroughPlatform(ctx context.Context, userID string, req CreateTaskRequest, key string) (*model.Task, error) {
+	req.Ctx = ctx
 	if s.IsDraining() {
 		return nil, &AppError{Status: 503, Code: 503, Message: "服务正在维护，暂不接受新的生成任务", Retryable: true}
 	}
@@ -71,6 +73,7 @@ func (s *Service) submitTaskThroughPlatform(userID string, req CreateTaskRequest
 		UserID:  userID,
 		Key:     key,
 		TaskReq: req,
+		Ctx:     ctx,
 		Business: cp.BusinessRef{
 			Application: taskIdempotencyApplication,
 			ProjectID:   strings.TrimSpace(req.ProjectID),
@@ -106,8 +109,8 @@ func (s *Service) serializeAdmittedTaskInput(req CreateTaskRequest, normalizedIn
 	return taskmod.SerializeInput(func(input map[string]any) error { return s.protectTaskSecrets(input) }, normalizedInput, req.ClientOperationID)
 }
 
-func (s *Service) persistAdmittedTask(userID string, req CreateTaskRequest, task *model.Task, normalizedInput map[string]any, billingOrder *model.BillingOrder, policy RuntimePolicySetting) (*model.Task, error) {
-	value, err := taskmod.PersistAdmitted(persistHost{service: s, req: req, policy: policy}, taskmod.PersistRequest{
+func (s *Service) persistAdmittedTask(ctx context.Context, userID string, req CreateTaskRequest, task *model.Task, normalizedInput map[string]any, billingOrder *model.BillingOrder, policy RuntimePolicySetting) (*model.Task, error) {
+	value, err := taskmod.PersistAdmitted(persistHost{service: s, ctx: ctx, req: req, policy: policy}, taskmod.PersistRequest{
 		UserID: userID, Task: task, Input: normalizedInput, Order: billingOrder,
 		ClientOperationID: req.ClientOperationID, ActiveTaskLimit: policy.Task.ActiveTaskLimit,
 		AfterCreate: req.afterTaskCreate,
@@ -121,8 +124,11 @@ func (s *Service) persistAdmittedTask(userID string, req CreateTaskRequest, task
 // persistHost 把 Service 的密钥保护、配额写入、admission 回放与审计接到 task 端口。
 type persistHost struct {
 	service *Service
-	req     CreateTaskRequest
-	policy  RuntimePolicySetting
+	// ctx 让最终的配额读写与任务创建继承请求截止时间；在 task 端口里不带参数传递，
+	// 以免改动 PersistHost 接口的所有实现与桩。
+	ctx    context.Context
+	req    CreateTaskRequest
+	policy RuntimePolicySetting
 }
 
 func (h persistHost) ProtectSecrets(input map[string]any) error {
@@ -130,7 +136,7 @@ func (h persistHost) ProtectSecrets(input map[string]any) error {
 }
 
 func (h persistHost) CreateTaskWithinQuota(value *model.Task, order *model.BillingOrder, after repository.TaskCreateHook) error {
-	return h.service.createTaskWithinStorageQuota(value, order, h.policy, after)
+	return h.service.createTaskWithinStorageQuota(h.ctx, value, order, h.policy, after)
 }
 
 func (h persistHost) AdmissionTaskForID(userID, taskID string) *model.Task {
