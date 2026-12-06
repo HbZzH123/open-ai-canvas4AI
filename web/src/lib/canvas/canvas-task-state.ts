@@ -31,6 +31,20 @@ export function markCanvasTaskRecoveryUnconfirmed(node: CanvasNodeData, expected
     return { ...node, metadata: { ...node.metadata, errorDetails: detail } };
 }
 
+/**
+ * 提交阶段（还没有 taskId）既没有任务可接回、也没有接口可取消，停留在 loading 只会让节点永久转圈、
+ * 且没有任何按钮可点。超过时限后降级成可重新生成的失败态，把“先核对任务中心再提交”的选择交给用户。
+ * 真正的提交若稍后才返回，bindGenerationTask 会重新把节点接回 loading，不会被这次降级覆盖。
+ */
+export function markCanvasSubmissionLost(node: CanvasNodeData, detail: string): CanvasNodeData {
+    if (node.metadata?.status !== "loading" || node.metadata?.taskId) return node;
+    const metadata: CanvasNodeMetadata = { ...node.metadata, status: "error", errorDetails: detail, resourceReloadAvailable: undefined };
+    // submission_unknown 会渲染成“提交结果待确认”，而那一态没有操作入口；这里要给的是重新生成。
+    delete metadata.taskStage;
+    delete metadata.taskStatus;
+    return { ...node, metadata };
+}
+
 // 失败节点再次提交前必须移除旧任务绑定，否则批次调度会把它误判为仍在处理。
 export function resetGenerationTaskMetadata(metadata: CanvasNodeMetadata | undefined, status: CanvasNodeMetadata["status"] = "idle"): CanvasNodeMetadata {
     const next = {

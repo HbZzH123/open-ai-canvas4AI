@@ -471,6 +471,7 @@ export const zhCN = {
         listUnavailable: "任务列表暂不可用，未绑定任务的节点状态尚未确认；已绑定任务继续恢复。",
         someNotFound: "部分节点未在最近任务中找到，已保留原状态。请到任务中心核对结果，勿重复提交。",
         recordNotFound: "最近任务中未找到对应记录，状态尚未确认；请到任务中心核对，勿重复提交。",
+        submissionLost: "这次提交没有在任务中心留下记录，任务可能没有到达服务端。重新生成前请先在任务中心核对没有同一提示词的任务。",
         recoveryUnavailable: "任务恢复暂不可用，请到任务中心核对。",
         resultUnavailable: "暂时无法获取结果，请稍后再试",
         recoveryUnavailableCanvas: "任务恢复暂不可用，已保留画布状态。请检查网络后刷新，或到任务中心核对结果。",

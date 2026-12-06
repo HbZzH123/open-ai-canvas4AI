@@ -472,6 +472,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         listUnavailable: "La liste des tâches est indisponible ; l’état des nœuds sans tâche liée n’est pas confirmé. Les tâches liées continuent d’être restaurées.",
         someNotFound: "Certains nœuds sont introuvables dans les tâches récentes, leur état a été conservé. Vérifiez les résultats dans le centre des tâches et ne renvoyez pas.",
         recordNotFound: "Aucun enregistrement correspondant dans les tâches récentes, état non confirmé ; vérifiez dans le centre des tâches et ne renvoyez pas.",
+        submissionLost: "Cette soumission n’a laissé aucune trace dans le centre des tâches : la tâche n’a probablement jamais été créée. Vérifiez qu’aucune tâche avec le même prompt n’existe avant de relancer.",
         recoveryUnavailable: "La récupération des tâches est indisponible, vérifiez dans le centre des tâches.",
         resultUnavailable: "Impossible d’obtenir le résultat pour le moment, réessayez plus tard",
         recoveryUnavailableCanvas: "La récupération des tâches est indisponible, l’état du canevas a été conservé. Vérifiez le réseau puis actualisez, ou consultez le centre des tâches.",

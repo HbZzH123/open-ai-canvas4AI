@@ -472,6 +472,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         listUnavailable: "The task list is unavailable, so nodes without a bound task can't be confirmed yet. Bound tasks are still being restored.",
         someNotFound: "Some nodes weren't found in recent tasks, so their status was kept. Check the results in the Task Center and don't resubmit.",
         recordNotFound: "No matching record in recent tasks; the status is unconfirmed. Check the Task Center and don't resubmit.",
+        submissionLost: "This submission left no record in the Task Center, so the task may never have been created. Check the Task Center for the same prompt before regenerating.",
         recoveryUnavailable: "Task recovery is unavailable. Check the Task Center.",
         resultUnavailable: "Can't get the result right now. Try again later",
         recoveryUnavailableCanvas: "Task recovery is unavailable; the canvas state was kept. Check your network and refresh, or verify results in the Task Center.",
