@@ -167,6 +167,9 @@ type CreateTaskRequest struct {
 	Input                map[string]any `json:"input"`
 	TraceID              string         `json:"-"`
 	RequestID            string         `json:"-"`
+	// Ctx 是本次提交的请求上下文：带截止时间后，创建链路里所有数据库读写
+	// 都会被 gorm 取消（repository.WithContext），阻塞的写锁/事务不会无限挂着。
+	Ctx context.Context `json:"-"`
 }
 
 type TaskListOptions struct {

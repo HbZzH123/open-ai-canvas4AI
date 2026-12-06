@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -95,11 +96,12 @@ func platformQuoteSpec(req cp.GenerationRequest) string {
 }
 
 // preparePlatformTask 用既有 CreateTask 的准备模式完成模型解析、能力校验与计价，不写库、不冻结。
-func (p *creationPlatform) preparePlatformTask(userID string, req cp.GenerationRequest) (*model.Task, *model.BillingOrder, error) {
+func (p *creationPlatform) preparePlatformTask(ctx context.Context, userID string, req cp.GenerationRequest) (*model.Task, *model.BillingOrder, error) {
 	taskReq, err := p.platformTaskRequest(userID, req)
 	if err != nil {
 		return nil, nil, platformError(err)
 	}
+	taskReq.Ctx = ctx
 	return p.prepareResolvedTask(userID, taskReq)
 }
 
@@ -115,7 +117,7 @@ func (p *creationPlatform) prepareResolvedTask(userID string, taskReq CreateTask
 }
 
 // commitPlatformTask 在一个事务里冻结费用、写任务与提交记录；提交成功后才唤醒 worker。
-func (p *creationPlatform) commitPlatformTask(task *model.Task, order *model.BillingOrder, record *model.PlatformSubmission, dramaJob ...*model.DramaJob) error {
+func (p *creationPlatform) commitPlatformTask(ctx context.Context, task *model.Task, order *model.BillingOrder, record *model.PlatformSubmission, dramaJob ...*model.DramaJob) error {
 	var input map[string]any
 	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
 		return err
@@ -139,7 +141,7 @@ func (p *creationPlatform) commitPlatformTask(task *model.Task, order *model.Bil
 	if err != nil {
 		return err
 	}
-	if err := p.s.createTaskWithinStorageQuota(task, order, policy, nil, record); err != nil {
+	if err := p.s.createTaskWithinStorageQuota(ctx, task, order, policy, nil, record); err != nil {
 		return err
 	}
 	p.s.recordActivity(task.UserID, "task", 1)

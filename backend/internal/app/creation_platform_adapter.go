@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -18,7 +19,9 @@ func adapterApplication(value string) (string, error) {
 // adapterSubmission 是业务适配器（工作台、短剧、画布）经平台提交一条已解析任务的入参。
 // 适配器在自己的解析器里完成业务校验（工具、模板、剧情段），平台负责幂等、准入、冻结、事件与快照。
 type adapterSubmission struct {
-	UserID   string
+	UserID string
+	// Ctx 为本次业务提交的请求上下文；为 nil 时退化为背景上下文。
+	Ctx      context.Context
 	Business cp.BusinessRef
 	// Key 为空表示不做幂等（每次新建任务），用于保留“再生成一次”的旧语义。
 	Key      string
@@ -28,6 +31,11 @@ type adapterSubmission struct {
 
 // submitResolved 走与 Submit 相同的准备、提交与回放流程；返回落库后的任务行。
 func (p *creationPlatform) submitResolved(in adapterSubmission) (*model.Task, bool, error) {
+	ctx := in.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	in.TaskReq.Ctx = ctx
 	application, err := adapterApplication(in.Business.Application)
 	if err != nil {
 		return nil, false, err
@@ -48,7 +56,7 @@ func (p *creationPlatform) submitResolved(in adapterSubmission) (*model.Task, bo
 	}
 	task, order, err := p.prepareResolvedTask(in.UserID, in.TaskReq)
 	if err == nil {
-		err = p.commitPlatformTask(task, order, adapterSubmissionRecord(in, application, key, fingerprint), in.DramaJob)
+		err = p.commitPlatformTask(ctx, task, order, adapterSubmissionRecord(in, application, key, fingerprint), in.DramaJob)
 	}
 	if err != nil {
 		replay, lookupErr := replayConcurrentWinner(lookup, err)

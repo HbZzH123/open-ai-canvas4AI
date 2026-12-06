@@ -125,7 +125,9 @@ func run(ctx context.Context) error {
 		_ = listener.Close()
 		return err
 	}
-	httpServer := &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	// 不设置 WriteTimeout：SSE、画布实时协同、文本流都是长连接写，全局写超时会打断它们。
+	// IdleTimeout 只约束空闲的 keep-alive 连接，用来回收 EasyTier 隧道抖动后残留的半开连接。
+	httpServer := &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	svc.StartWorker()
 	// 启动后回填存量视频的播放副本转码（幂等，无待处理项即退出）。
 	go svc.BackfillPlaybackTranscodes()
